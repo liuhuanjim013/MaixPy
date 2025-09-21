@@ -7,6 +7,7 @@ from .__signal_handle__ import register_signal_handle
 from ._maix.util import register_atexit, init_before_main
 from . import __maix_time__
 from . import _maix
+import os
 
 del __maix_time__ # update time module then delete
 
@@ -21,7 +22,29 @@ del register_atexit
 add_default_listener()
 del add_default_listener
 
-add_default_comm_listener()
+def _should_enable_default_comm():
+    # Allow users to force-disable on unsupported boards (e.g., LicheeRV Nano)
+    env_disable = os.environ.get("MAIXPY_DISABLE_COMM", "").lower()
+    if env_disable in ("1", "true", "yes", "on"):  # explicit opt-out
+        return False
+    # Best-effort auto-detection to avoid running MaixCAM-specific pinmux on other boards
+    try:
+        with open("/proc/device-tree/model", "rb") as f:
+            model = f.read().decode(errors="ignore")
+            if ("Lichee" in model and ("RV" in model or "Nano" in model)) or ("LicheeRV" in model):
+                return False
+            if "MaixCAM" in model or "MaixCam" in model:
+                return True
+    except Exception:
+        pass
+    # Default to enabled to preserve behavior on MaixCAM; users can export MAIXPY_DISABLE_COMM=1 to disable
+    return True
+
+if _should_enable_default_comm():
+    add_default_comm_listener()
+else:
+    # Do not import or start MaixVision UART/pinmap auto-config on non-MaixCAM platforms
+    pass
 del add_default_comm_listener
 
 import inspect
